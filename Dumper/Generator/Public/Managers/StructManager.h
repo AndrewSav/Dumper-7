@@ -131,7 +131,18 @@ public:
 		if (!Struct)
 			return {};
 
-		return StructInfoOverrides.at(Struct.GetIndex());
+		auto It = StructInfoOverrides.find(Struct.GetIndex());
+
+		/* Structs/classes created by the game after StructManager::Init() are not in the map */
+		if (It == StructInfoOverrides.end())
+			return {};
+
+		return It->second;
+	}
+
+	static inline bool IsStructRegistered(const UEStruct Struct)
+	{
+		return Struct && StructInfoOverrides.contains(Struct.GetIndex());
 	}
 
 	static inline bool IsStructCyclicWithPackage(int32 StructIndex, int32 PackageIndex)

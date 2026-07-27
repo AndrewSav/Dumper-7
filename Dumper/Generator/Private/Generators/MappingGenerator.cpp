@@ -344,7 +344,13 @@ std::stringstream MappingGenerator::GenerateFileData()
 
 		for (int32 EnumIdx : Package.GetEnums())
 		{
-			GenerateEnum(ObjectArray::GetByIndex<UEEnum>(EnumIdx), EnumData, NameData);
+			const UEEnum Enum = ObjectArray::GetByIndex<UEEnum>(EnumIdx);
+
+			/* Objects may have been GC'd by the game since the packages were cached */
+			if (!Enum)
+				continue;
+
+			GenerateEnum(Enum, EnumData, NameData);
 			NumEnums++;
 		}
 	}
@@ -361,7 +367,13 @@ std::stringstream MappingGenerator::GenerateFileData()
 
 		DependencyManager::OnVisitCallbackType GenerateStructCallback = [&](int32 Index) -> void
 		{
-			GenerateStruct(ObjectArray::GetByIndex<UEStruct>(Index), StructData, NameData);
+			const UEStruct Struct = ObjectArray::GetByIndex<UEStruct>(Index);
+
+			/* Objects may have been GC'd by the game since the packages were cached */
+			if (!Struct)
+				return;
+
+			GenerateStruct(Struct, StructData, NameData);
 			NumStructsAndClasse++;
 		};
 

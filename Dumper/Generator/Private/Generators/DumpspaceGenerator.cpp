@@ -494,13 +494,25 @@ void DumpspaceGenerator::Generate()
 		*/
 		for (int32 EnumIdx : Package.GetEnums())
 		{
-			DSGen::EnumHolder Enum = GenerateEnum(ObjectArray::GetByIndex<UEEnum>(EnumIdx));
+			const UEEnum UnrealEnum = ObjectArray::GetByIndex<UEEnum>(EnumIdx);
+
+			/* Objects may have been GC'd by the game since the packages were cached */
+			if (!UnrealEnum)
+				continue;
+
+			DSGen::EnumHolder Enum = GenerateEnum(UnrealEnum);
 			DSGen::bakeEnum(Enum);
 		}
 
 		DependencyManager::OnVisitCallbackType GenerateClassOrStructCallback = [&](int32 Index) -> void
 		{
-			DSGen::ClassHolder StructOrClass = GenerateStruct(ObjectArray::GetByIndex<UEStruct>(Index));
+			const UEStruct UnrealStruct = ObjectArray::GetByIndex<UEStruct>(Index);
+
+			/* Objects may have been GC'd by the game since the packages were cached */
+			if (!UnrealStruct)
+				return;
+
+			DSGen::ClassHolder StructOrClass = GenerateStruct(UnrealStruct);
 			DSGen::bakeStructOrClass(StructOrClass);
 		};
 

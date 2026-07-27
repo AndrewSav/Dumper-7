@@ -687,6 +687,9 @@ void IDAMappingGenerator::GenerateSingleMember(const PropertyWrapper& Member, st
 
 void IDAMappingGenerator::GenerateSingleStruct(const StructWrapper& Struct, std::stringstream& StructData, std::stringstream& NameData)
 {
+	if (!Struct.IsValid())
+		return;
+
 	const StructWrapper Super = Struct.GetSuper();
 
 	IDAMappingsLayouts::Struct StructLayout;
@@ -718,6 +721,9 @@ void IDAMappingGenerator::GenerateSingleStruct(const StructWrapper& Struct, std:
 
 void IDAMappingGenerator::GenerateSingleEnum(const EnumWrapper& Enum, std::stringstream& EnumData, std::stringstream& NameData)
 {
+	if (!Enum.IsValid())
+		return;
+
 	IDAMappingsLayouts::Enum EnumLayout;
 	EnumLayout.Name = AddNameToData(NameData, Enum.GetUniqueName().first);
 	EnumLayout.UnderlyingTypeSizeBytes = Enum.GetUnderlyingTypeSize();
@@ -948,31 +954,41 @@ void IDAMappingGenerator::Generate()
 		{
 			for (int32 EnumIdx : Package.GetEnums())
 			{
-				GenerateSingleEnum(ObjectArray::GetByIndex<UEEnum>(EnumIdx), EnumData, NameData);
+				const UEEnum Enum = ObjectArray::GetByIndex<UEEnum>(EnumIdx);
+
+				/* Objects may have been GC'd by the game since the packages were cached */
+				if (!Enum)
+					continue;
+
+				GenerateSingleEnum(Enum, EnumData, NameData);
 				NumEnums++;
 			}
 		}
+
+		DependencyManager::OnVisitCallbackType GenerateStructCallback = [&](int32 Index) -> void
+		{
+			const UEStruct Struct = ObjectArray::GetByIndex<UEStruct>(Index);
+
+			/* Objects may have been GC'd by the game since the packages were cached */
+			if (!Struct)
+				return;
+
+			GenerateSingleStruct(Struct, StructData, NameData);
+			NumStructs++;
+		};
 
 		if (Package.HasStructs())
 		{
 			const DependencyManager& Structs = Package.GetSortedStructs();
 
-			Structs.VisitAllNodesWithCallback([&](int32 Index) -> void
-			{
-				GenerateSingleStruct(ObjectArray::GetByIndex<UEStruct>(Index), StructData, NameData);
-				NumStructs++;
-			});
+			Structs.VisitAllNodesWithCallback(GenerateStructCallback);
 		}
 
 		if (Package.HasClasses())
 		{
 			const DependencyManager& Classes = Package.GetSortedClasses();
 
-			Classes.VisitAllNodesWithCallback([&](int32 Index) -> void
-			{
-				GenerateSingleStruct(ObjectArray::GetByIndex<UEStruct>(Index), StructData, NameData);
-				NumStructs++;
-			});
+			Classes.VisitAllNodesWithCallback(GenerateStructCallback);
 		}
 	}
 
@@ -986,6 +1002,10 @@ void IDAMappingGenerator::Generate()
 		}
 		else if (Obj.IsA(EClassCastFlags::Class))
 		{
+			/* Skip classes created by the game after the managers were initialized, no info was cached for them */
+			if (!StructManager::IsStructRegistered(Obj.Cast<UEStruct>()))
+				continue;
+
 			GenerateClassFunctions(ExecFuncData, NameData, Obj.Cast<UEClass>());
 		}
 	}

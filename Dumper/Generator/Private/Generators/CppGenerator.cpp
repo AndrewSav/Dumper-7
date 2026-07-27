@@ -1301,6 +1301,10 @@ void CppGenerator::GenerateEnumFwdDeclarations(StreamType& ClassOrStructFile, Pa
 
 		EnumWrapper Enum = EnumWrapper(ObjectArray::GetByIndex<UEEnum>(EnumIndex));
 
+		/* Objects may have been GC'd by the game since the packages were cached */
+		if (!Enum.IsValid())
+			continue;
+
 		ClassOrStructFile << std::format("enum class {} : {};\n", GetEnumPrefixedName(Enum), GetEnumUnderlayingType(Enum));
 	}
 }
@@ -1328,6 +1332,10 @@ void CppGenerator::GenerateNameCollisionsInl(StreamType& NameCollisionsFile)
 
 		UEStruct Struct = ObjectArray::GetByIndex<UEStruct>(Index);
 
+		/* Objects may have been GC'd by the game since the info-map was cached */
+		if (!Struct)
+			continue;
+
 		if (Struct.IsA(EClassCastFlags::Function))
 			continue;
 
@@ -1343,6 +1351,10 @@ void CppGenerator::GenerateNameCollisionsInl(StreamType& NameCollisionsFile)
 			continue;
 
 		UEEnum Enum = ObjectArray::GetByIndex<UEEnum>(Index);
+
+		/* Objects may have been GC'd by the game since the info-map was cached */
+		if (!Enum)
+			continue;
 
 		auto& [ForwardDeclarations, Count] = PackagesAndForwardDeclarations[Enum.GetPackageIndex()];
 
@@ -1425,14 +1437,24 @@ void CppGenerator::GenerateDebugAssertions(StreamType& AssertionStream)
 
 	DependencyManager::OnVisitCallbackType GenerateStructAssertionsCallback = [&AssertionStream, GenerateAssertionsForStruct](int32 Index) -> void
 	{
-		GenerateAssertionsForStruct(AssertionStream, ObjectArray::GetByIndex<UEStruct>(Index));
+		const UEStruct Struct = ObjectArray::GetByIndex<UEStruct>(Index);
+
+		/* Objects may have been GC'd by the game since the packages were cached */
+		if (!Struct)
+			return;
+
+		GenerateAssertionsForStruct(AssertionStream, Struct);
 	};
 
 	DependencyManager::OnVisitCallbackType GenerateParamStructAssertionsCallback = [&AssertionStream, GenerateAssertionsForStruct](int32 ClassIndex) -> void
 	{
-		const StructWrapper Class = ObjectArray::GetByIndex<UEClass>(ClassIndex);
+		const UEClass Class = ObjectArray::GetByIndex<UEClass>(ClassIndex);
 
-		const MemberManager Members = Class.GetMembers();
+		/* Objects may have been GC'd by the game since the packages were cached */
+		if (!Class)
+			return;
+
+		const MemberManager Members = StructWrapper(Class).GetMembers();
 
 		for (const FunctionWrapper& Func : Members.IterateFunctions())
 		{
