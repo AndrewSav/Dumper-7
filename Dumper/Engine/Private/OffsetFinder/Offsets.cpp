@@ -364,6 +364,18 @@ void Off::Init()
 
 	Off::UEnum::UnderlyingType = OffsetFinder::FindEnumUnderlayingTypeOffset();
 
+	/* 'UEnum::UnderlyingType' only exists on UE5.8+ (see UEEnum::GetSizeSignedPair). On older engines
+	 * FindEnumUnderlayingTypeOffset() byte-scans a 0xA0 window of two probe UEnums for the value of
+	 * EUnderlyingType::uint8 (== 4) and false-positives almost every time. Every enum's width then comes
+	 * from a garbage byte via '1 << (Type % 4)', giving a uniform 1/2/4/8 spread that contradicts the
+	 * reflected property sizes and shifts member offsets in ~20% of generated structs.
+	 * With this off, GetSizeSignedPair() returns 1 byte and the explicit Pad_N members reproduce the
+	 * real layout again - the behaviour prior to commit 36cdae4.
+	 * Flip to true only when dumping a UE5.8+ game that genuinely has the field. */
+	constexpr bool bTrustUEnumUnderlyingType = false;
+	if (!bTrustUEnumUnderlyingType)
+		Settings::Internal::bHasUnderlayingTypeInUEnum = false;
+
 	if (Settings::Internal::bHasUnderlayingTypeInUEnum)
 		std::cerr << std::format("Off::UEnum::UnderlyingType: 0x{:X}\n", Off::UEnum::UnderlyingType) << std::endl;
 
